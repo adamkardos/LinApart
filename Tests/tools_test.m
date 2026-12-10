@@ -281,7 +281,37 @@ ProperPartialFraction1DQ[result_, var_Symbol] := Module[
     each term may contain at most Length[vars] distinct variable-dependent
     denominator factors, regardless of linearity.
 *)
+(*
+  LinearPartsIndependentQ[term, vars]
+
+  True if the linear parts (coefficient vectors without the constant term)
+  of the linear denominator factors of term are linearly independent.
+
+  This is the criterion for a fully decomposed term. The number of
+  denominators is not sufficient: two parallel hyperplanes, e.g. x and
+  x - 1, are two denominators of rank one.
+*)
+ClearAll[LinearPartsIndependentQ]
+
+LinearPartsIndependentQ[term_, vars_List] := Module[
+    {factors},
+
+    factors = GetLinearBareDenominatorFactors[term, vars];
+
+    factors === {} ||
+        MatrixRank[Coefficient[#, vars] & /@ factors] === Length[factors]
+]
+
 ClearAll[ProperPartialFractionMVQ]
+
+ProperPartialFractionMVQ[result_, vars_List, "MultivariateResidue"] := Module[
+    {terms},
+
+    terms = Terms[result];
+
+    And @@ (Length[GetLinearBareDenominatorFactors[#, vars]] <= Length[vars] & /@ terms) &&
+        And @@ (LinearPartsIndependentQ[#, vars] & /@ terms)
+]
 
 ProperPartialFractionMVQ[result_, vars_List, method_String] := Module[
     {terms, maxAllowed, counts},

@@ -526,7 +526,9 @@ mathematicaPartialFraction::leinartasHomogeneousFailed =
 	  Algorithm:
 	    1. Extract polynomial part via multivariate Series at infinity.
 	    2. Eliminate null relations to disentangle common singularities.
-	    3. Separate already-decomposed terms from those needing basis decomposition.
+	    3. Classify terms by the rank of the linear parts of their denominators:
+	       independent (done), full rank (basis decomposition), or lower rank
+	       with parallel hyperplanes (decomposed in fewer variables).
 	    4. For remaining terms, find all n-element bases.
 	    5. Group terms sharing a common basis for efficient computation.
 	    6. Compute residue contribution from each basis via ResidueForBasis.
@@ -552,9 +554,11 @@ mathematicaPartialFraction[
         allBases,
 
         terms,
+        rankData,
         decomposedTerms,
         remainingTerms,
-        
+        lowerRankTerms,
+
         termsWithoutBases,
         termsWithBases,
 
@@ -602,19 +606,67 @@ mathematicaPartialFraction[
 
 
     (*
-      Separate already-decomposed terms (fewer than n denominators) 
-      from those needing basis decomposition (n or more denominators).
+      Classify the terms by the RANK of the linear parts of their
+      denominators, not by the number of denominators.
+
+      For a term with c denominators whose linear parts have rank r:
+        - c == r, r < n : the linear parts are independent; the term is
+                          fully decomposed.
+        - r == n        : the term has n-element bases; it goes to the
+                          basis-residue step below.
+        - c > r, r < n  : the term has no n-element basis, but it is NOT
+                          decomposed: it contains parallel hyperplanes
+                          (e.g. x and x - 1). It is decomposed with respect
+                          to r of the variables, see LinearRankData.
+
+      A count cannot detect the third class: two parallel hyperplanes are
+      two denominators, but their rank is one.
     *)
     terms = If[Head[eliminated] === Plus, List @@ eliminated, {eliminated}];
-	
-    decomposedTerms = Select[terms, 
-        (CountBareDenoms[#, vars] < Length[vars]) &
+
+    rankData = LinearRankData[#, vars] & /@ terms;
+
+    decomposedTerms = Pick[terms,
+        (#[[1]] === #[[2]] && #[[2]] < Length[vars]) & /@ rankData
     ];
 
-    remainingTerms = Select[terms, 
-        (CountBareDenoms[#, vars] >= Length[vars]) &
+    remainingTerms = Pick[terms,
+        (#[[2]] === Length[vars]) & /@ rankData
     ];
-    
+
+    lowerRankTerms = Pick[
+        MapThread[List, {terms, rankData}],
+        (#[[1]] > #[[2]] && #[[2]] < Length[vars]) & /@ rankData
+    ];
+
+    (*
+      Lower-rank terms: decompose in the r sub-variables. The recursion
+      ends because the number of variables decreases strictly, and in the
+      nested call the term has full rank.
+      If the nested call fails, the term is kept unchanged.
+    *)
+    lowerRankTerms = Map[
+        Function[pair,
+            Module[{nested},
+                nested = mathematicaPartialFraction[
+                    1, 1,
+                    Numerator[pair[[1]]],
+                    1/Denominator[pair[[1]]],
+                    pair[[2, 3]],
+                    "Parallel" -> {False, None, None},
+                    options
+                ];
+                If[nested =!= Null && FreeQ[nested, $Failed] && FreeQ[nested, mathematicaPartialFraction],
+                    nested,
+                    pair[[1]]
+                ]
+            ]
+        ],
+        lowerRankTerms
+    ];
+
+    decomposedTerms = Join[decomposedTerms, lowerRankTerms];
+
     (* If everything is already decomposed, return early. *)
     If[remainingTerms === {},
         Return[

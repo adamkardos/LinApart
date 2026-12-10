@@ -393,7 +393,19 @@ TestDataMVLinear = {
     (* --- Parametric coefficients --- *)
     {"MV-094: Parametric affine shift", 1/(x y (x + y - c)), {x, y}},
     {"MV-095: Parametric cross term", 1/(x y (a x + b y + c)), {x, y}},
-    {"MV-096: Rational coeff inside", 1/(x y (x/2 + y/3 - 1/4)), {x, y}}
+    {"MV-096: Rational coeff inside", 1/(x y (x/2 + y/3 - 1/4)), {x, y}},
+
+    (* --- Lower rank with parallel hyperplanes --- *)
+    (* The linear parts of the denominators have rank < number of variables,
+       and there are more denominators than the rank. A count of the
+       denominators cannot detect that these inputs are not decomposed. *)
+    {"MV-097: Lower rank, parallel pair", 1/(x (x - 1) (y + z)), {x, y, z}},
+    {"MV-098: Lower rank, parallel triple", 1/(x (x - 1) (x - 2) (y + z)^2), {x, y, z}},
+    {"MV-099: Lower rank, two parallel pairs", 1/(x (x - 1) (y + z) (y + z - 1)), {x, y, z}},
+    {"MV-100: Rank one in 2D", 1/((x + y) (x + y - 1)), {x, y}},
+    {"MV-101: Rank one in 3D, fewer denoms than vars", 1/((x + y + z) (x + y + z - 1)^2), {x, y, z}},
+    {"MV-102: Lower rank with parameter", 1/((x - s) (x - t) (y + z)), {x, y, z}},
+    {"MV-103: Lower rank after elimination", 1/(x y (x + y) (x + y - 1) (z + u)), {x, y, z, u}}
 };
 
 

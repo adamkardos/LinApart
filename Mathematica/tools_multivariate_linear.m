@@ -923,3 +923,97 @@ FindBases[denoms_List, vars_List] := Module[
 FindBases::notList = "Argument `1` at position `2` must be a list.";
 FindBases::emptyList = "The `1` list must not be empty.";
 FindBases::tooFewDenoms = "Need at least `2` denominators to form a basis in `2` variables, but only `1` were provided.";
+
+
+(* ::Subsection::Closed:: *)
+(*LinearRankData*)
+
+
+(*
+  LinearInVarsQ[poly, vars]
+
+  True if poly is a polynomial of total degree at most one in vars.
+*)
+
+ClearAll[LinearInVarsQ]
+
+LinearInVarsQ[poly_, vars_List] :=
+    PolynomialQ[poly, vars] &&
+    With[{rules = CoefficientRules[poly, vars]},
+        rules =!= {} && Max[Total /@ rules[[All, 1]]] <= 1
+    ]
+
+
+(*
+  LinearRankData[expr, vars]
+
+  Rank information for the variable-dependent denominators of a single
+  term. Only the LINEAR PARTS of the denominators (the coefficient vectors
+  without the constant term) enter.
+
+  Returns:
+    {count, rank, subVars} where
+      count   - number of distinct variable-dependent denominators,
+      rank    - rank of the matrix of their linear parts,
+      subVars - a subset of vars of length rank such that the columns of
+                these variables have full rank.
+
+  Why this is needed:
+    A term is fully decomposed if and only if the linear parts of its
+    denominators are linearly independent, i.e. count == rank. The number
+    of denominators alone is not a valid criterion: two parallel
+    hyperplanes, e.g. x and x - 1, are two denominators of rank one, and
+    1/(x (x - 1)) can still be split.
+
+    If count > rank and rank < Length[vars], the term has no basis of
+    Length[vars] elements. It is then decomposed with respect to subVars
+    only; the remaining variables act as parameters. This is consistent:
+      - a subset of the denominators is independent in the columns of
+        subVars exactly when it is independent in all columns;
+      - every other denominator of the term is a combination of the basis
+        denominators plus a constant that is free of ALL variables, so no
+        new denominator can appear in the coefficients.
+
+  Examples:
+    LinearRankData[1/(x (x - 1) (y + z)), {x, y, z}] -> {3, 2, {x, y}}
+    LinearRankData[1/(x y), {x, y}]                  -> {2, 2, {x, y}}
+    LinearRankData[x + y, {x, y}]                    -> {0, 0, {}}
+
+  Notes:
+    - Denominators that are not linear in vars are outside the scope of
+      the residue method. If one is present the function returns
+      count == rank, so that the caller leaves the term untouched.
+*)
+
+ClearAll[LinearRankData]
+
+LinearRankData[expr_, vars_List] := Module[
+    {denoms, mat, rank, reduced, pivots},
+
+    If[CountBareDenoms[expr, vars] === 0,
+        Return[{0, 0, {}}, Module]
+    ];
+
+    denoms = GetBareDenoms[expr, vars];
+
+    If[!ListQ[denoms] || denoms === {},
+        Return[{0, 0, {}}, Module]
+    ];
+
+    If[!AllTrue[denoms, LinearInVarsQ[#, vars] &],
+        Return[{Length[denoms], Length[denoms], {}}, Module]
+    ];
+
+    mat = Coefficient[#, vars] & /@ denoms;
+    rank = MatrixRank[mat];
+
+    (* Pivot columns of the row-reduced matrix select the sub-variables. *)
+    reduced = RowReduce[mat];
+    pivots = Map[
+        Function[row, FirstPosition[row, _?(Function[entry, entry =!= 0]), Missing["NotFound"], {1}, Heads -> False]],
+        reduced
+    ];
+    pivots = Flatten[DeleteCases[pivots, _Missing]];
+
+    {Length[denoms], rank, vars[[pivots]]}
+]

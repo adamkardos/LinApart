@@ -25,7 +25,7 @@ math -script test_correctness.wl
 
 - **`examples.m`** — All test data definitions. Contains the following test data lists:
   - `TestData1D` — 164 univariate examples covering linear/non-linear denominators, multiplicities, normalization, improper fractions, symbolic coefficients, non-integer powers, transcendental factors, edge cases, and option combinations.
-  - `TestDataMVLinear` — 96 multivariate examples with linear denominators in 2D through 7D, including stress tests, symbolic coefficients, numerator tests, and edge cases.
+  - `TestDataMVLinear` — 103 multivariate examples with linear denominators in 2D through 7D, including stress tests, symbolic coefficients, numerator tests, and edge cases.
   - `TestDataMVNonLinear` — 60 multivariate examples with non-linear denominators (radial pairs, algebraic relations, mixed linear/non-linear, symbolic coefficients).
   - `TestDataMethodsAll` — 11 examples testing explicit method selection and option combinations.
   - `TestDataRobust` — 53 robustness examples covering degenerate structures, numerical extremes, symbolic conditionals, nested fractions, and method-specific edge cases.
@@ -49,10 +49,10 @@ The correctness runner executes the following sections in order:
 | Section | Data | Method | Count |
 |---------|------|--------|-------|
 | 1. Single-Variable | `TestData1D` | Automatic | 164 |
-| 2. MV Residue | `TestDataMVLinear` | MultivariateResidue | 96 |
-| 3. Leinartas Linear | `TestDataMVLinear` | Leinartas | 96 |
+| 2. MV Residue | `TestDataMVLinear` | MultivariateResidue | 103 |
+| 3. Leinartas Linear | `TestDataMVLinear` | Leinartas | 103 |
 | 4. Leinartas Non-Linear | `TestDataMVNonLinear` | Leinartas | 60 |
-| 5. Gröbner Linear | `TestDataMVLinear` | Groebner | 96 |
+| 5. Gröbner Linear | `TestDataMVLinear` | Groebner | 103 |
 | 6. Gröbner Non-Linear | `TestDataMVNonLinear` | Groebner | 60 |
 | 7. Methods / Options | `TestDataMethodsAll` | Various | 11 |
 | 8. Robustness | `TestDataRobust` | Various | 53 |

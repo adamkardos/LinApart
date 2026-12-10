@@ -332,7 +332,8 @@ PreProcessorLinApart[coeff_, ignoreFrac_, keepFrac_, vars_List, options:OptionsP
         tmpKeepFrac = keepFrac,
         varPat,
         bareDenoms, denomData,
-        nonLinearDenoms
+        nonLinearDenoms,
+        rankData
     },
 
     varPat = Alternatives @@ vars;
@@ -368,11 +369,31 @@ PreProcessorLinApart[coeff_, ignoreFrac_, keepFrac_, vars_List, options:OptionsP
     (* Get denominator data - bases with their multiplicities *)
 	denomData = GetDenomData[tmpKeepFrac, vars];
 
-    (* Safety check - FIXED *)
+    (*
+      Rank check.
+
+      If the linear parts of the denominators have rank r < Length[vars]
+      and there are more than r denominators, the input contains parallel
+      hyperplanes (e.g. x and x - 1) and has no basis of Length[vars]
+      elements. It is then decomposed with respect to r of the variables;
+      the others act as parameters (see LinearRankData).
+      LinearRankData returns count == rank when a non-linear denominator
+      is present, so such inputs are not affected here.
+    *)
+    rankData = LinearRankData[tmpKeepFrac, vars];
+
+    If[rankData[[1]] > rankData[[2]] && 1 <= rankData[[2]] < Length[vars],
+        Return[
+            PreProcessorLinApart[coeff, ignoreFrac, keepFrac, rankData[[3]], options, 2],
+            Module
+        ]
+    ];
+
+    (* Fewer denominators than variables, linear parts independent: nothing to decompose. *)
     If[Length[bareDenoms] < Length[vars],
         Return[tmpCoeff * ignoreFrac * keepForDivision * ExpandNumeratorInDenomSpace[tmpKeepFrac, vars], Module]
     ];
-    
+
     (* Find positions of non-linear denominators (total degree > 1) *)
 	nonLinearDenoms = Position[denomData, 
 	    {base_, _} /; With[{rules = CoefficientRules[base, vars]},
