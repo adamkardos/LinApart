@@ -526,9 +526,9 @@ mathematicaPartialFraction::leinartasHomogeneousFailed =
 	  Algorithm:
 	    1. Extract polynomial part via multivariate Series at infinity.
 	    2. Eliminate null relations to disentangle common singularities.
-	    3. Classify terms by the rank of the linear parts of their denominators:
-	       independent (done), full rank (basis decomposition), or lower rank
-	       with parallel hyperplanes (decomposed in fewer variables).
+	    3. Classify the terms by the rank of the linear parts of their denominators:
+	       already decomposed, needing basis decomposition, or of lower rank
+	       (decomposed in fewer variables).
 	    4. For remaining terms, find all n-element bases.
 	    5. Group terms sharing a common basis for efficient computation.
 	    6. Compute residue contribution from each basis via ResidueForBasis.
@@ -554,11 +554,11 @@ mathematicaPartialFraction[
         allBases,
 
         terms,
-        rankData,
         decomposedTerms,
         remainingTerms,
         lowerRankTerms,
-
+        newOptions,
+        
         termsWithoutBases,
         termsWithBases,
 
@@ -606,67 +606,77 @@ mathematicaPartialFraction[
 
 
     (*
-      Classify the terms by the RANK of the linear parts of their
-      denominators, not by the number of denominators.
+      Classify the terms by the RANK of the linear parts of their 
+      denominators, NOT by the number of denominators.
 
-      For a term with c denominators whose linear parts have rank r:
-        - c == r, r < n : the linear parts are independent; the term is
-                          fully decomposed.
-        - r == n        : the term has n-element bases; it goes to the
-                          basis-residue step below.
-        - c > r, r < n  : the term has no n-element basis, but it is NOT
-                          decomposed: it contains parallel hyperplanes
-                          (e.g. x and x - 1). It is decomposed with respect
-                          to r of the variables, see LinearRankData.
+      A count cannot find parallel hyperplanes: two parallel hyperplanes, 
+      e.g. x and x - 1, are two denominators, but their rank is one.
 
-      A count cannot detect the third class: two parallel hyperplanes are
-      two denominators, but their rank is one.
+      For a term with c denominators, whose linear parts have rank r:
+        - r == n        : the term has n-element bases and goes to the 
+                          basis decomposition below.
+        - r < n, c == r : the linear parts are independent; the term is 
+                          already decomposed.
+        - r < n, c > r  : the term has no n-element basis, but it is NOT 
+                          decomposed. It is decomposed with respect to r 
+                          of the variables (see GetLinearRankData).
+
+      Each entry of tmp is {term, count, rank, subVars}.
     *)
     terms = If[Head[eliminated] === Plus, List @@ eliminated, {eliminated}];
 
-    rankData = LinearRankData[#, vars] & /@ terms;
-
-    decomposedTerms = Pick[terms,
-        (#[[1]] === #[[2]] && #[[2]] < Length[vars]) & /@ rankData
+    tmp = Table[
+        If[CountBareDenoms[terms[[i]], vars] === 0,
+            {terms[[i]], 0, 0, {}},
+            Join[
+                {terms[[i]], CountBareDenoms[terms[[i]], vars]},
+                GetLinearRankData[GetBareDenoms[terms[[i]], vars], vars]
+            ]
+        ],
+        {i, 1, Length[terms]}
     ];
 
-    remainingTerms = Pick[terms,
-        (#[[2]] === Length[vars]) & /@ rankData
-    ];
+    remainingTerms = Select[tmp, 
+        (#[[3]] === Length[vars]) &
+    ][[All, 1]];
 
-    lowerRankTerms = Pick[
-        MapThread[List, {terms, rankData}],
-        (#[[1]] > #[[2]] && #[[2]] < Length[vars]) & /@ rankData
+    decomposedTerms = Select[tmp, 
+        (#[[3]] < Length[vars] && #[[2]] === #[[3]]) &
+    ][[All, 1]];
+
+    lowerRankTerms = Select[tmp, 
+        (#[[3]] < Length[vars] && #[[2]] > #[[3]]) &
     ];
 
     (*
-      Lower-rank terms: decompose in the r sub-variables. The recursion
-      ends because the number of variables decreases strictly, and in the
-      nested call the term has full rank.
-      If the nested call fails, the term is kept unchanged.
+      Lower-rank terms: decompose in the r sub-variables.
+      
+      The recursion terminates, because the number of variables strictly 
+      decreases and in the nested call the term has full rank.
+      The nested computation is always sequential.
     *)
-    lowerRankTerms = Map[
-        Function[pair,
-            Module[{nested},
-                nested = mathematicaPartialFraction[
-                    1, 1,
-                    Numerator[pair[[1]]],
-                    1/Denominator[pair[[1]]],
-                    pair[[2, 3]],
-                    "Parallel" -> {False, None, None},
-                    options
-                ];
-                If[nested =!= Null && FreeQ[nested, $Failed] && FreeQ[nested, mathematicaPartialFraction],
-                    nested,
-                    pair[[1]]
-                ]
-            ]
+    newOptions = FilterRules[{options}, Except["Parallel"]];
+
+    lowerRankTerms = Table[
+        mathematicaPartialFraction[
+            1, 1,
+            Numerator[lowerRankTerms[[i, 1]]],
+            1/Denominator[lowerRankTerms[[i, 1]]],
+            lowerRankTerms[[i, 4]],
+            "Parallel" -> {False, None, None},
+            Sequence @@ newOptions
         ],
-        lowerRankTerms
+        {i, 1, Length[lowerRankTerms]}
+    ];
+
+    (* Catch failure from the nested decomposition. *)
+    If[!FreeQ[lowerRankTerms, $Failed],
+        Message[mathematicaPartialFraction::lowerRankFailed];
+        Return[$Failed]
     ];
 
     decomposedTerms = Join[decomposedTerms, lowerRankTerms];
-
+    
     (* If everything is already decomposed, return early. *)
     If[remainingTerms === {},
         Return[
@@ -767,6 +777,8 @@ mathematicaPartialFraction[
 
 mathematicaPartialFraction::eliminationFailed = 
     "Null relation elimination failed. The expression may contain affine relations or unsupported denominator structures.";
+mathematicaPartialFraction::lowerRankFailed = 
+    "Decomposition of a lower-rank term in a subset of the variables failed.";
 
 
 		(* ============================================== *)
